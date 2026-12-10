@@ -1,15 +1,69 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
 from luma.scene_devices import SceneDevices
+from luma.scene_presence import ScenePresence, evidence
+from luma.scene_runtime import SceneRuntime
 from test_room import runtime, connect, NOW
+from test_scene_runtime import ADDRESS, OBJECTS
 
 
 def devices(service, room, *, now=NOW + timedelta(hours=2)):
     utcnow = now if callable(now) else lambda: now
     room.utcnow = utcnow
     return SceneDevices(service, room, utcnow=utcnow)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('services_resolved', [False, True])
+async def test_purifier_away_then_arrive_across_bluetooth_handshake(tmp_path, services_resolved):
+    service, room, provider, ticks = runtime(tmp_path)
+    await connect(room, ticks)
+    start = datetime.now(UTC)
+    initial_ticks = ticks[0]
+    room.utcnow = lambda: start + timedelta(seconds=ticks[0] - initial_ticks)
+    bluetooth = SimpleNamespace(scene_presence=ScenePresence(clock=lambda: ticks[0]))
+    scenes = SceneRuntime(service, room, bluetooth, clock=lambda: ticks[0], utcnow=room.utcnow)
+    service.update_settings({'onboarding_completed': True, 'phone_address': ADDRESS})
+    for key, speed in [('away', 3), ('arrive', 1)]:
+        choice = next(action for action in scenes.devices.catalog()[0]['actions']
+                      if action['action'] == 'speed' and action['value'] == speed)
+        scenes.store.edit(key, {'enabled': True, 'automatic': True,
+                                'actions': [{k: v for k, v in choice.items() if k != 'label'}]},
+                          revision=scenes.store.revision)
+
+    async def observe(second, *, connected, resolved, authorized):
+        ticks[0] = initial_ticks + second
+        phone = {**OBJECTS['/phone']['org.bluez.Device1'],
+                 'Connected': connected, 'ServicesResolved': resolved}
+        objects = {**OBJECTS, '/phone': {'org.bluez.Device1': phone}}
+        bluetooth.scene_presence.update(ADDRESS, evidence(objects, ADDRESS, authorized=authorized))
+        scenes.poll()
+        if scenes.job is not None:
+            await scenes.job
+
+    try:
+        await observe(0, connected=True, resolved=True, authorized=True)
+        for second in range(1, 182):
+            await observe(second, connected=False, resolved=False, authorized=False)
+        assert provider.command_count == 1 and provider.raw['level'] == 3
+        for second in range(182, 227):
+            await observe(second, connected=True, resolved=services_resolved, authorized=False)
+        assert provider.command_count == 1
+        for second in range(227, 257):
+            await observe(second, connected=True, resolved=True, authorized=True)
+        assert provider.command_count == 1
+        for second in range(257, 263):
+            await observe(second, connected=True, resolved=True, authorized=True)
+        assert provider.command_count == 2 and provider.raw['level'] == 1
+        assert [(run['scene'], run['steps'][0]['status']) for run in scenes.store.runs] == [
+            ('away', 'confirmed'), ('arrive', 'confirmed'),
+        ]
+    finally:
+        await scenes.close()
+        await room.close()
 
 
 @pytest.mark.asyncio

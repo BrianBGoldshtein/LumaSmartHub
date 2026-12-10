@@ -1,5 +1,8 @@
-"""Separate known Bluetooth absence from unavailable radio/authorization."""
+"""Distinguish a bonded reconnect in progress from missing radio evidence."""
 from time import monotonic
+
+
+AUTHORIZING = object()
 
 
 def evidence(objects, address, *, authorized):
@@ -11,8 +14,10 @@ def evidence(objects, address, *, authorized):
     adapter = objects.get(phone.get('Adapter'), {}).get('org.bluez.Adapter1', {})
     if adapter.get('Powered') is not True: return None
     if phone.get('Connected') is False: return False
-    if phone.get('Connected') is True and phone.get('ServicesResolved') is True and authorized is True:
-        return True
+    if phone.get('Connected') is True:
+        if phone.get('ServicesResolved') is True and authorized is True:
+            return True
+        return AUTHORIZING
     return None
 
 
@@ -22,7 +27,8 @@ class ScenePresence:
         self.sample = None
 
     def update(self, identity, connected):
-        self.sample = (identity, connected, self.clock()) if type(connected) is bool else None
+        known = type(connected) is bool or connected is AUTHORIZING
+        self.sample = (identity, connected, self.clock()) if known else None
 
     def read(self, identity):
         if not self.sample or self.sample[0] != identity or not 0 <= self.clock() - self.sample[2] <= 5:

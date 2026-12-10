@@ -1,7 +1,8 @@
 """Boot-local transition monitors. No scheduling missed work or device access.
 
-The caller supplies authoritative authenticated phone evidence, not UI privacy,
-PIN, Tailscale or token refresh. None denotes unavailable/unknown evidence.
+The caller supplies Bluetooth evidence for the registered phone. None denotes
+unavailable evidence. A bonded link awaiting authorization preserves continuity
+but does not count toward either debounce.
 Regular observations (at most five seconds apart) are required: suspension or a
 stalled worker establishes a new baseline rather than replaying a missed event.
 """
@@ -10,6 +11,7 @@ from datetime import datetime, timedelta
 from math import isfinite
 from uuid import uuid4
 
+from .scene_presence import AUTHORIZING
 from .scenes import utc
 
 
@@ -29,16 +31,22 @@ class PresenceTriggers:
         self.identity = self.last = self.stable = self.candidate = self.since = None
 
     def observe(self, connected, *, identity, monotonic, now, trusted):
-        if (trusted is not True or type(connected) is not bool or not isinstance(identity, str)
+        if (trusted is not True or (type(connected) is not bool and connected is not AUTHORIZING)
+                or not isinstance(identity, str)
                 or not identity or type(monotonic) not in (int, float) or not isfinite(monotonic)):
             self.reset()
             return None
         now = utc(now)
         if self.last is None or identity != self.identity or not 0 <= monotonic - self.last <= 5:
-            self.identity, self.last, self.stable = identity, monotonic, connected
+            self.identity, self.last, self.stable = identity, monotonic, None
             self.candidate = self.since = None
-            return None  # Boot/re-pair/recovery is not an arrival or departure.
         self.last = monotonic
+        if connected is AUTHORIZING:
+            self.candidate = self.since = None
+            return None
+        if self.stable is None:
+            self.stable = connected
+            return None  # Boot/re-pair/recovery is not an arrival or departure.
         if connected == self.stable:
             self.candidate = self.since = None
             return None

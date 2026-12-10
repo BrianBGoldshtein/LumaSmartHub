@@ -6,4 +6,6 @@ Night and Morning use fresh, selected Google `Sleep` calendar boundaries. Arrive
 
 Manual scene run/cancel are available locally and through fixed Hey Luma phrases when authorized. Private iPhone Shortcuts can run only separately allowlisted, already-enabled scenes. That grant fingerprints the exact ordered actions and device bindings; editing, reordering, disabling or relinking invalidates it until local re-review. The restricted gateway returns only a generic acknowledgement and does not reveal private calendar or presence state.
 
+When the registered phone reconnects, Luma remembers the confirmed departure while Bluetooth services authorize the link. The 30-second arrival timer starts once the connection is authorized.
+
 Scene result statuses distinguish confirmed, unconfirmed, unavailable, rejected, not-sent, cancelled and overridden actions. Purifier speed or mode can turn power on; do not combine either with an Off action in one scene. Empty scenes cannot be enabled. Real-device, phone-presence, Google-sync and touch testing are still required before physical acceptance.

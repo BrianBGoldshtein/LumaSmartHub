@@ -13,12 +13,14 @@ sleep-aware display behavior and room automations.
 > phone and appliance paths still require physical acceptance. A beta release
 > does not imply that hardware tests passed or that v1 is ready.
 
-Latest: [Luma 0.4.5 Beta](https://github.com/BrianBGoldshtein/LumaSmartHub/releases/tag/v0.4.5).
+Latest: [Luma 0.4.6 Beta](https://github.com/BrianBGoldshtein/LumaSmartHub/releases/tag/v0.4.6).
+Arrive scenes now retain a confirmed departure while the registered phone
+completes Bluetooth authorization.
 An enrolled remote now works over Tailscale even when the registered iPhone is
 away or Bluetooth is turned off. Each user sees their own account. The shared
 wall continues following Bluetooth presence and sharing preferences.
 Use **Settings → System & updates → Software updates → Check for updates**;
-review **0.4.5**, install and keep power connected through the verified reboot.
+review **0.4.6**, install and keep power connected through the verified reboot.
 Confirm the installed version, then refresh the phone remote. Do not reflash its SD card.
 Optional **BCM12 inline fan switching** controls only the fan while USB Wi-Fi,
 mouse and drives stay powered. The shared wall/primary-phone settings include

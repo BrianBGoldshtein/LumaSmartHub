@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from luma.api import create_app
 from luma.models import CalendarEvent
-from luma.scene_presence import ScenePresence, evidence
+from luma.scene_presence import AUTHORIZING, ScenePresence, evidence
 from luma.scene_runtime import SceneRuntime, sleep_interval
 from luma.scene_triggers import SceneTrigger
 from luma.service import LumaService
@@ -28,10 +28,12 @@ OBJECTS = {'/adapter': {'org.bluez.Adapter1': {'Powered': True}}, '/phone': {'or
 
 def test_radio_evidence_requires_power_bond_trust_and_authorized_session():
     assert evidence(OBJECTS, ADDRESS, authorized=True) is True
-    assert evidence(OBJECTS, ADDRESS, authorized=False) is None
-    for key in ('Paired', 'Bonded', 'Trusted', 'ServicesResolved'):
+    assert evidence(OBJECTS, ADDRESS, authorized=False) is AUTHORIZING
+    for key in ('Paired', 'Bonded', 'Trusted'):
         objects = deepcopy(OBJECTS); objects['/phone']['org.bluez.Device1'][key] = False
         assert evidence(objects, ADDRESS, authorized=True) is None
+    objects = deepcopy(OBJECTS); objects['/phone']['org.bluez.Device1']['ServicesResolved'] = False
+    assert evidence(objects, ADDRESS, authorized=True) is AUTHORIZING
     objects = deepcopy(OBJECTS); objects['/phone']['org.bluez.Device1']['Connected'] = False
     assert evidence(objects, ADDRESS, authorized=False) is False
     objects['/adapter']['org.bluez.Adapter1']['Powered'] = False
@@ -232,8 +234,10 @@ def test_fastapi_lifespan_bluez_presence_requires_fresh_authorized_phone_session
     with client:
         deadline = monotonic() + 7
         assert radio_polled.wait(max(0, deadline - monotonic()))
-        # A connected/paird device without the ANCS-authorized session is unknown.
-        assert bluetooth.scene_presence.read(ADDRESS) is None
+        # Wait for the first D-Bus result to be stored by the worker.
+        while monotonic() < deadline and bluetooth.scene_presence.read(ADDRESS) is None:
+            sleep(.02)
+        assert bluetooth.scene_presence.read(ADDRESS) is AUTHORIZING
         bluetooth.scene_authorized = (ADDRESS, monotonic())
         while monotonic() < deadline and bluetooth.scene_presence.read(ADDRESS) is not True:
             sleep(.02)
